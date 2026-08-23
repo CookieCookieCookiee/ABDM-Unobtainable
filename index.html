@@ -166,6 +166,7 @@
   .item .abbr{ font-size:10px; color:var(--text-dim); margin-bottom:6px; }
   .item .meta{ display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:11px; flex-wrap:wrap; }
   .item .demand{ color:var(--text); font-weight:700; }
+  .item .copies-badge{ font-size:10px; color:var(--text-dim); background:rgba(255,255,255,0.04); border:1px solid var(--panel-line); padding:2px 8px; border-radius:12px; font-weight:600; white-space:nowrap; }
   .badges{ display:flex; gap:4px; flex-wrap:wrap; }
   .trend{ padding:2px 7px; border-radius:20px; font-size:9.5px; letter-spacing:.4px; text-transform:uppercase; font-weight:700; }
   .t-stable{ background:rgba(47,208,110,.15); color:var(--stable); }
@@ -176,6 +177,7 @@
   .t-struggling{ background:rgba(255,77,94,.15); color:var(--struggling); }
   .t-unstable{ background:rgba(182,117,224,.15); color:var(--unstable); }
   .t-gem{ background:rgba(110,196,255,.15); color:var(--gem); }
+  .t-copies{ background:rgba(255,255,255,.06); color:var(--text-dim); }
 
   .modal-overlay{ display:none; position:fixed; inset:0; background:rgba(4,6,8,0.72); backdrop-filter:blur(2px); z-index:50; align-items:center; justify-content:center; padding:20px; }
   .modal-overlay.open{ display:flex; }
@@ -188,6 +190,22 @@
   .modal-stats{ display:flex; align-items:center; gap:10px; margin-bottom:14px; flex-wrap:wrap; }
   .modal-demand{ font-family:'JetBrains Mono',monospace; font-size:18px; font-weight:700; }
   .modal-tier{ font-size:11px; color:var(--text-dim); letter-spacing:.5px; text-transform:uppercase; border:1px solid var(--panel-line); border-radius:6px; padding:2px 8px; }
+  .modal-copies{ font-size:11px; color:var(--text-dim); letter-spacing:.5px; border:1px solid var(--panel-line); border-radius:6px; padding:2px 8px; }
+
+  .watchlist{
+    background:var(--panel); border:1px solid var(--panel-line); border-radius:10px;
+    padding:18px 20px; margin-top:22px;
+  }
+  .watchlist-title{ font-family:'Oswald',sans-serif; font-size:14px; letter-spacing:2px; text-transform:uppercase; font-weight:600; margin-bottom:6px; color:var(--rising); }
+  .watchlist-sub{ color:var(--text-dim); font-size:11.5px; margin-bottom:14px; }
+  .watchlist-items{ display:flex; flex-wrap:wrap; gap:8px; }
+  .watch-chip{
+    display:inline-flex; flex-direction:column; align-items:flex-start; gap:1px;
+    font-family:'Oswald',sans-serif; font-size:12.5px; font-weight:600; letter-spacing:.3px;
+    color:var(--text); background:rgba(255,255,255,0.03); border:1px solid var(--panel-line);
+    padding:6px 12px; border-radius:8px;
+  }
+  .watch-chip small{ font-family:'JetBrains Mono',monospace; font-size:9.5px; font-weight:600; color:var(--text-dim); letter-spacing:.5px; text-transform:uppercase; }
   .modal-note{ font-size:13px; line-height:1.7; color:var(--text); border-top:1px solid var(--panel-line); padding-top:14px; white-space:pre-line; }
 
   footer{ text-align:center; color:var(--text-dim); font-size:14px; letter-spacing:.4px; padding:26px; border-top:1px solid var(--panel-line); }
@@ -256,6 +274,7 @@
       <span class="trend t-gatekept">🎈 Gatekept / Hyped</span>
       <span class="trend t-struggling">〰️ Struggling</span>
       <span class="trend t-gem">💎 Gem Value</span>
+      <span class="trend t-copies">(X) Copies</span>
     </div>
     <div class="glossary-oc"><b>OC</b> = Owner's Choice — whatever the owner of the stand wants for it.</div>
   </div>
@@ -270,6 +289,21 @@
 
   <div id="tiers"></div>
 
+  <div class="watchlist">
+    <div class="watchlist-title">Being Surged / Not Unob Yet / Not Capped</div>
+    <div class="watchlist-sub">Not priced yet — too new or copy count still moving.</div>
+    <div class="watchlist-items">
+      <span class="watch-chip">Bootleg Toxic Saber <small>BTS</small></span>
+      <span class="watch-chip">Gold Soft And Wet <small>GSAW</small></span>
+      <span class="watch-chip">Pink King Crimson <small>PKC</small></span>
+      <span class="watch-chip">Omega Bear</span>
+      <span class="watch-chip">Void Bear</span>
+      <span class="watch-chip">Buffed Omega Bear <small>Buffed Omega</small></span>
+      <span class="watch-chip">Void Bandit</span>
+      <span class="watch-chip">Boss Bandit</span>
+    </div>
+  </div>
+
 </main>
 
 <div class="modal-overlay" id="modalOverlay">
@@ -280,6 +314,7 @@
     <div class="modal-abbr" id="modalAbbr"></div>
     <div class="modal-stats">
       <div class="modal-demand" id="modalDemand"></div>
+      <div class="modal-copies" id="modalCopies"></div>
       <div class="modal-tier" id="modalTier"></div>
       <div class="badges" id="modalTrends"></div>
     </div>
@@ -290,75 +325,89 @@
 <footer>Credit: <strong style="color:var(--text);">Cookie & D2va</strong></footer>
 
 <script>
-const trendKey = t => t.trim().toLowerCase();
-function trendBadge(t){ return `<span class="trend t-${trendKey(t)}">${t}</span>`; }
+const trendMap = {
+  "🛡️": {cls:"stable", label:"Stable"},
+  "💸": {cls:"rising", label:"Rising"},
+  "🎈": {cls:"gatekept", label:"Gatekept"},
+  "〰️": {cls:"struggling", label:"Struggling"},
+};
+function trendBadge(t){
+  const m = trendMap[t] || {cls:"gem", label:""};
+  return `<span class="trend t-${m.cls}">${t} ${m.label}</span>`;
+}
 
 // ---- DATA — add new stands here ----
 const tiers = [
   { tier:"RARES", items:[
-    {name:"Old Cosmic Mario Over The Universe", abbr:"OCM", pts:"14,950 💎"},
+    {name:"King Crimson Over Heaven", abbr:"KCOH", copies:4, pts:"29,500 💎"},
+    {name:"Old Cosmic Mario Over The Universe", abbr:"OCM", copies:8, pts:"21,525 💎"},
+    {name:"Yeezus Bear", abbr:"Yeezus", copies:9, pts:"20,300 💎"},
+    {name:"BYRON", copies:9, pts:"19,800 💎"},
+    {name:"Flushed Bootleg Pot Platinum", abbr:"FBPP", copies:10, pts:"18,350 💎", trends:["🎈"]},
   ]},
   { tier:"S", items:[
-    {name:"KAIZO KNIGHT", pts:"11,900 💎"},
-    {name:"Good Ahh Job", abbr:"GAJ", pts:"11,340 💎"},
-    {name:"QUEEN", pts:"11,200 💎"},
-    {name:"SABER", pts:"10,955 💎"},
-    {name:"Manga King Crimson", abbr:"MKC", pts:"10,220 💎"},
-    {name:"BOOTLEG RAGE", pts:"6,300 💎"},
-    {name:"Bootleg Toxic Saber", abbr:"BTS", pts:"5,960 💎"},
-    {name:"Flushed Bootleg Pot Platinum", abbr:"FBPP", pts:"5,840 💎"},
-    {name:"MARVIN", pts:"5,820 💎"},
-    {name:"Flushed Glitch Guardian", abbr:"FGG", pts:"5,780 💎"},
-    {name:"Dragon Sage", abbr:"DSAGE", pts:"5,780 💎"},
-    {name:"Gold Soft And Wet", abbr:"GSAW", pts:"5,660 💎"},
-    {name:"Pink King Crimson", abbr:"PKC", pts:"5,540 💎"},
+    {name:"Watch The Throne Bear", abbr:"WTT", copies:12, pts:"17,575 💎"},
+    {name:"KAIZO KNIGHT", copies:14, pts:"17,350 💎", trends:["🎈"]},
+    {name:"SABER", copies:14, pts:"17,000 💎"},
+    {name:"QUEEN", copies:18, pts:"16,950 💎"},
+    {name:"Good Ahh Job", abbr:"GAJ", copies:15, pts:"16,870 💎"},
+    {name:"BOOTLEG RAGE", copies:14, pts:"16,300 💎"},
+    {name:"Manga King Crimson", abbr:"MKC", copies:20, pts:"13,870 💎"},
+    {name:"MARVIN", copies:19, pts:"13,330 💎"},
+    {name:"Flushed Glitch Guardian", abbr:"FGG", copies:23, pts:"13,180 💎"},
+    {name:"INITIAL D", copies:25, pts:"12,650 💎"},
+    {name:"Crystal Sage", abbr:"CSAGE", copies:23, pts:"11,940 💎"},
+    {name:"Flushed Mono Glitch Guardian", abbr:"FMGG", copies:25, pts:"11,650 💎"},
+    {name:"Dragon Sage", abbr:"DSAGE", copies:27, pts:"11,000 💎"},
+    {name:"Graduation Bear", abbr:"GRAD", copies:35, pts:"10,790 💎"},
+    {name:"Bootleg True Manga King Crimson", abbr:"MTMKC", copies:31, pts:"10,700 💎"},
+    {name:"Universal Golden Experience Requiem", abbr:"UGER", copies:38, pts:"10,300 💎"},
   ]},
   { tier:"A", items:[
-    {name:"White Snake Over Heaven", abbr:"WSOH", pts:"3,180 💎"},
-    {name:"Star Platinum Alternate Universe Over Heaven", abbr:"SPAUOH", pts:"3,100 💎"},
-    {name:"Universal Golden Experience Requiem", abbr:"UGER", pts:"3,070 💎"},
-    {name:"Flushed Mono Glitch Guardian", abbr:"FMGG", pts:"3,010 💎"},
-    {name:"Crystal Sage", abbr:"CSAGE", pts:"2,980 💎"},
-    {name:"Bootleg MLG", abbr:"BMLG", pts:"2,940 💎"},
-    {name:"African The World", abbr:"ATW", pts:"2,900 💎"},
-    {name:"INITIAL D", pts:"2,900 💎"},
-    {name:"Bootleg True Manga King Crimson", abbr:"MTMKC", pts:"2,890 💎"},
-    {name:"Beta King Crimson Requiem", abbr:"BKCR", pts:"2,800 💎"},
-    {name:"True Triangle Flushed King Crimson Alternate Universe", abbr:"TTFKCAU", pts:"2,800 💎"},
-    {name:"Bootleg Sinister", abbr:"BSINISTER", pts:"2,750 💎"},
-    {name:"Dimensional Tusk Act 4", abbr:"DTA4", pts:"2,750 💎"},
+    {name:"Bootleg MLG", abbr:"BMLG", copies:45, pts:"9,265 💎"},
+    {name:"Bootleg Sinister", abbr:"BSINISTER", copies:42, pts:"8,940 💎"},
+    {name:"White Snake Over Heaven", abbr:"WSOH", copies:56, pts:"8,675 💎"},
+    {name:"Star Platinum Alternate Universe", abbr:"SPAU", copies:51, pts:"8,620 💎"},
+    {name:"Dimensional Tusk Act 4", abbr:"DTA4", copies:45, pts:"8,300 💎"},
+    {name:"Prestige Candy Cane", abbr:"PCC", copies:54, pts:"8,175 💎"},
+    {name:"True Triangle Flushed King Crimson Alternate Universe", abbr:"TTFKCAU", copies:53, pts:"7,950 💎"},
+    {name:"Killer Queen Under Hell", abbr:"KQUH", copies:65, pts:"7,750 💎"},
+    {name:"CLOWN CRIMSON", copies:64, pts:"7,400 💎"},
+    {name:"Star Platinum Alternate Universe Over Heaven", abbr:"SPAUOH", copies:71, pts:"7,500 💎"},
+    {name:"BEVA C-MOON", copies:67, pts:"7,210 💎"},
   ]},
   { tier:"B", items:[
-    {name:"BEVA C-MOON", pts:"2,700 💎"},
-    {name:"Star Platinum Alternate Universe", abbr:"SPAU", pts:"2,660 💎"},
-    {name:"Killer Queen Under Hell", abbr:"KQUH", pts:"2,530 💎"},
-    {name:"SAKUYA", pts:"1,695 💎"},
-    {name:"PCC", pts:"1,690 💎"},
-    {name:"TSAR PLAT", pts:"1,630 💎"},
-    {name:"JOJOB REQUIEM", pts:"1,630 💎"},
-    {name:"Hellish Alternate Universe", abbr:"HAU", pts:"1,600 💎"},
-    {name:"BOOMBOX", pts:"1,565 💎"},
+    {name:"FLOWERY KNIGHT", copies:95, pts:"6,580 💎", trends:["🎈"]},
+    {name:"TURTLE", copies:140, pts:"5,800 💎"},
+    {name:"NAMELESS", copies:136, pts:"4,160 💎"},
+    {name:"ELDRITCH", copies:161, pts:"4,040 💎"},
+    {name:"JOJOB REQUIEM", copies:171, pts:"3,570 💎"},
+    {name:"IFEELFANTASTIC", copies:187, pts:"3,530 💎"},
+    {name:"SAKUYA", copies:192, pts:"3,515 💎"},
+    {name:"The College Dropout", abbr:"TCD", copies:279, pts:"2,290 💎"},
+    {name:"ANGELIC PLAT", copies:266, pts:"2,175 💎"},
+    {name:"Beta Shadow The World Ova", abbr:"BSTWOVA", copies:262, pts:"2,170 💎"},
   ]},
   { tier:"C", items:[
-    {name:"Hyper Pot Platinum", abbr:"HPP", pts:"1,560 💎"},
-    {name:"ELDRITCH", pts:"1,550 💎"},
-    {name:"IFEELFANTASTIC", pts:"1,525 💎"},
-    {name:"CRUCIBLE", pts:"1,515 💎"},
-    {name:"The Life of Pablo", abbr:"TLOP", pts:"1,505 💎"},
-    {name:"The College Dropout", abbr:"TCD", pts:"1,505 💎"},
-    {name:"CC", pts:"1,450 💎"},
-    {name:"FALLEN ANGEL", pts:"1,400 💎"},
-    {name:"ANGELIC PLAT", pts:"1,400 💎"},
-    {name:"True MLG", abbr:"TMLG", pts:"1,405 💎"},
-    {name:"Frost Bear 3000", abbr:"FB3K", pts:"1,405 💎"},
-    {name:"Star Platinum Stone Ocean Final Battle", abbr:"SPSOFB", pts:"1,405 💎"},
+    {name:"CANDY CUTLASS", copies:333, pts:"2,090 💎"},
+    {name:"Beta King Crimson Requiem", abbr:"BKCR", copies:361, pts:"2,025 💎"},
+    {name:"The Life of Pablo", abbr:"TLOP", copies:370, pts:"1,985 💎"},
+    {name:"BOOMBOX", copies:365, pts:"1,965 💎"},
+    {name:"CRUCIBLE", copies:412, pts:"1,950 💎"},
+    {name:"FALLEN ANGEL", copies:332, pts:"1,850 💎"},
+    {name:"Hellish Alternate Universe", abbr:"HAU", copies:485, pts:"1,670 💎"},
+    {name:"TSAR PLAT", copies:476, pts:"1,580 💎"},
+    {name:"Star Platinum Stone Ocean Final Battle", abbr:"SPSOFB", copies:432, pts:"1,540 💎"},
   ]},
   { tier:"D", items:[
-    {name:"Beta Shadow The World Ova", abbr:"BSTWOVA", pts:"1,395 💎"},
-    {name:"JOHN BOMB", pts:"1,350 💎"},
-    {name:"BEVA-01", pts:"1,350 💎"},
-    {name:"NIGHTMARE", pts:"1,000 💎"},
-    {name:"FLOWERY KNIGHT", pts:"1,000 💎"},
+    {name:"African The World", abbr:"ATW", copies:709, pts:"995 💎"},
+    {name:"JOHN BOMB", copies:623, pts:"930 💎"},
+    {name:"BEVA-01", copies:563, pts:"860 💎"},
+    {name:"Frost Bear 3000", abbr:"FB3K", copies:614, pts:"840 💎"},
+    {name:"Hyper Pot Platinum", abbr:"HPP", copies:1166, pts:"365 💎"},
+    {name:"NIGHTMARE", copies:1287, pts:"320 💎"},
+    {name:"True MLG", abbr:"TMLG", copies:1865, pts:"285 💎"},
+    {name:"Dark World Act 2", abbr:"DWA2", copies:1541, pts:"270 💎"},
   ]},
 ];
 
@@ -368,6 +417,7 @@ const modalImg = document.getElementById('modalImg');
 const modalName = document.getElementById('modalName');
 const modalAbbr = document.getElementById('modalAbbr');
 const modalDemand = document.getElementById('modalDemand');
+const modalCopies = document.getElementById('modalCopies');
 const modalTier = document.getElementById('modalTier');
 const modalTrends = document.getElementById('modalTrends');
 const modalNote = document.getElementById('modalNote');
@@ -378,6 +428,7 @@ function openModal(item, tierLabel){
   modalName.textContent = item.name;
   modalAbbr.textContent = item.abbr || '';
   modalDemand.textContent = item.pts || '';
+  modalCopies.textContent = item.copies ? `${item.copies} copies` : '';
   modalTier.textContent = tierLabel;
   modalTrends.innerHTML = (item.trends || []).map(trendBadge).join('');
   modalNote.textContent = item.note || 'No additional notes.';
@@ -400,6 +451,7 @@ function buildItem(it, tierLabel, accentColor, num){
     ${it.abbr ? `<div class="abbr">${it.abbr}</div>` : ''}
     <div class="meta">
       <span class="demand">${it.pts || ''}</span>
+      ${it.copies ? `<span class="copies-badge">${it.copies} copies</span>` : ''}
       <span class="badges">${(it.trends || []).map(trendBadge).join('')}</span>
     </div>`;
   el.addEventListener('click', ()=> openModal(it, tierLabel));
